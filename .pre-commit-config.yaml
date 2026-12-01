@@ -1,8 +1,11 @@
 repos:
   - repo: https://github.com/LiquidFun/aoc_tiles
-    rev: 0.6.4
+    rev: 0.7.2
     hooks:
       - id: aoc-tiles
         args:
           - --auto-add-tiles-to-git=amend
           - --what-to-show-on-right-side=time_and_rank
+          - --theme=aoc
+          - --animation=snow
+          - --overwrite-year=2026
