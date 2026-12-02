@@ -1,16 +1,13 @@
 import common.loadPackets
 
-import scala.annotation.tailrec
+val colors = "roygbv"
+val waypoints = LazyList.continually(colors.toList).flatten
+def distance(p: List[Char]): Int = ('r' :: p).sliding(2).map {
+  case List(a, b) => waypoints.dropWhile(_ != a).tail.indexOf(b) + 1
+}.sum
 
 val program = loadPackets(List("day02.txt")).head.toList
+val part1 = distance(program)
 
-val waypoints = LazyList.continually("roygbv".toList).flatten.tail
-
-@tailrec
-def distance(p: List[Char], w: LazyList[Char], soFar: Int = 0): Int = {
-  if p == Nil then soFar
-  else if p.head == w.head then distance (p.tail, w.tail, soFar + 1)
-  else distance (p, w.tail, soFar + 1)
-}
-
-val part1 = distance(program, waypoints)
+val order = 'r' :: program.distinct.filterNot(_ == 'r').permutations.maxBy(distance)
+val part2 = distance(order.flatMap(c => program.filter(_ == c)))
