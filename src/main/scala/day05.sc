@@ -1,4 +1,6 @@
 import common.loadPackets
+
+import scala.annotation.tailrec
 val input = loadPackets(List("day05.txt"))
 val buttons = input.head.split(" ")
 
@@ -13,14 +15,26 @@ def press(state: Int, button: Button): Int = button match {
   case s"[$digit]" => state * 10 + digit.toInt
 }
 
-def pressAll(buttons: Seq[Button]): Int = buttons.foldLeft(0)(press)
+def pressAll(sequence: Seq[Button]): Int = sequence.foldLeft(0)(press)
 
 def options(maxPresses: Int): Set[List[Button]] =
   if maxPresses == 0 then Set(Nil)
   else {
-    val foo = options(maxPresses - 1)
-    foo ++ buttons.flatMap(button => foo.map(button :: _))
+    val shorterSequences = options(maxPresses - 1)
+    shorterSequences ++ buttons.flatMap(button => shorterSequences.map(button :: _))
   }
 
 val part1 = options(3).map(pressAll).sum
 
+def pressMaxFour(state: Int, button: Button): Option[Int] = press(state, button) match {
+  case newState if newState > 9999 => None
+  case newState => Some(newState)
+}
+
+@tailrec
+def allReachable(soFar: Set[Int]): Set[Int] = {
+  val next = soFar ++ buttons.flatMap(button => soFar.flatMap(pressMaxFour(_, button)))
+  if (next == soFar) soFar else allReachable(next)
+}
+
+val part2 = allReachable(Set(0)).sum
