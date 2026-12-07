@@ -1,5 +1,6 @@
 import common.loadPackets
-import org.la4j.linear.{GaussianSolver, LeastSquaresSolver}
+import org.la4j.Vector
+import org.la4j.linear.LeastSquaresSolver
 import org.la4j.matrix.DenseMatrix
 
 import scala.annotation.tailrec
@@ -41,56 +42,58 @@ def getLabels(rule: String): Set[String] = rule match {
 
 val mentions = rules.map(getLabels)
 
-//@tailrec
-//def relatedTo(labels: Set[String]): Set[String] = {
-//  val next = labels ++ mentions.filter(x => x.exists(labels)).flatten
-//  if next == labels
-//  then labels
-//  else relatedTo(next)
-//}
-//
-//val relevanteLabels = relatedTo(Set("X"))
-
-
 val labels = mentions.flatten.distinct.sorted
 val n = labels.size
-rules.size
 
-val matrixx = DenseMatrix.zero(rules.size, n)
-val matrixy = DenseMatrix.zero(rules.size, n)
+val Ax = DenseMatrix.zero(rules.size, n)
+val Ay = DenseMatrix.zero(rules.size, n)
 
-val vectorx = DenseMatrix.zero(rules.size, 1)
-val vectory = DenseMatrix.zero(rules.size, 1)
+val bx = DenseMatrix.zero(rules.size, 1)
+val by = DenseMatrix.zero(rules.size, 1)
 
 rules.zipWithIndex.foreach {
   case (s"${point} is at ${location}", i) =>
     // 1 * point = location
     val Point(x, y) = Points.parse(location)
-    matrixx.set(i, labels.indexOf(point), 1)
-    vectorx.set(i, 0, x)
-    matrixy.set(i, labels.indexOf(point), 1)
-    vectory.set(i, 0, y)
+    Ax.set(i, labels.indexOf(point), 1)
+    bx.set(i, 0, x)
+    Ay.set(i, labels.indexOf(point), 1)
+    by.set(i, 0, y)
   case (s"${point} is ${diff} from ${offset}", i) if labels.contains(point) && labels.contains(offset) =>
     // 1 * point + -1 * offset = diff
     val Point(x, y) = Points.parse(diff)
-    matrixx.set(i, labels.indexOf(point), 1)
-    matrixx.set(i, labels.indexOf(offset), -1)
-    vectorx.set(i, 0, x)
-    matrixy.set(i, labels.indexOf(point), 1)
-    matrixy.set(i, labels.indexOf(offset), -1)
-    vectory.set(i, 0, y)
+    Ax.set(i, labels.indexOf(point), 1)
+    Ax.set(i, labels.indexOf(offset), -1)
+    bx.set(i, 0, x)
+    Ay.set(i, labels.indexOf(point), 1)
+    Ay.set(i, labels.indexOf(offset), -1)
+    by.set(i, 0, y)
   case (s"${point} is between ${a} and ${b}", i) if labels.contains(point) && labels.contains(a) && labels.contains(b) =>
     // -2 * point + 1*a + 1*b = 0
-    matrixx.set(i, labels.indexOf(point), -2)
-    matrixx.set(i, labels.indexOf(a), 1)
-    matrixx.set(i, labels.indexOf(b), 1)
-    matrixy.set(i, labels.indexOf(point), -2)
-    matrixy.set(i, labels.indexOf(a), 1)
-    matrixy.set(i, labels.indexOf(b), 1)
+    Ax.set(i, labels.indexOf(point), -2)
+    Ax.set(i, labels.indexOf(a), 1)
+    Ax.set(i, labels.indexOf(b), 1)
+    Ay.set(i, labels.indexOf(point), -2)
+    Ay.set(i, labels.indexOf(a), 1)
+    Ay.set(i, labels.indexOf(b), 1)
 }
 
-val solverx = new LeastSquaresSolver(matrixx)
-val solx = solverx.solve(vectorx.getColumn(0))
-//
-val solvery = new LeastSquaresSolver(matrixy)
-val soly = solvery.solve(vectory.getColumn(0))
+val j = labels.indexOf("X")
+
+/**
+ * Bepaalt xj waarvoor Ax = b.
+ * A is ondergedefinieerd maar AT is dan overgedefinieerd
+ * Zoek y waarvoor AT y = ej, met least squares.
+ * Dan is xj = ej.x = (AT y)T x = yTA x = yT b = y.b
+ */
+def coordinate(A: DenseMatrix, b: Vector, j: Int) = {
+  val At = A.transpose()
+  val ej = Vector.fromArray((0 until A.columns()).map(i => if i == j then 1.0 else 0.0).toArray)
+  val y = new LeastSquaresSolver(At).solve(ej)
+  Math.round(y.innerProduct(b))
+}
+
+val part2 = (
+  coordinate(Ax, bx.getColumn(0), j),
+  coordinate(Ay, by.getColumn(0), j)
+)
