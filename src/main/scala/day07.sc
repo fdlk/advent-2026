@@ -1,7 +1,6 @@
 import common.loadPackets
-import org.la4j.Vector
-import org.la4j.linear.LeastSquaresSolver
-import org.la4j.matrix.DenseMatrix
+import org.ejml.data.DMatrixRMaj
+import org.ejml.dense.row.CommonOps_DDRM
 
 import scala.annotation.tailrec
 
@@ -45,29 +44,26 @@ val mentions = rules.map(getLabels)
 val labels = mentions.flatten.distinct.sorted
 val n = labels.size
 
-val Ax = DenseMatrix.zero(rules.size, n)
-val Ay = DenseMatrix.zero(rules.size, n)
-
-val bx = DenseMatrix.zero(rules.size, 1)
-val by = DenseMatrix.zero(rules.size, 1)
+val Ax = new DMatrixRMaj(rules.size, n + 1)
+val Ay = new DMatrixRMaj(rules.size, n + 1)
 
 rules.zipWithIndex.foreach {
   case (s"${point} is at ${location}", i) =>
     // 1 * point = location
     val Point(x, y) = Points.parse(location)
     Ax.set(i, labels.indexOf(point), 1)
-    bx.set(i, 0, x)
+    Ax.set(i, n, x)
     Ay.set(i, labels.indexOf(point), 1)
-    by.set(i, 0, y)
+    Ay.set(i, n, y)
   case (s"${point} is ${diff} from ${offset}", i) if labels.contains(point) && labels.contains(offset) =>
     // 1 * point + -1 * offset = diff
     val Point(x, y) = Points.parse(diff)
     Ax.set(i, labels.indexOf(point), 1)
     Ax.set(i, labels.indexOf(offset), -1)
-    bx.set(i, 0, x)
+    Ax.set(i, n, x)
     Ay.set(i, labels.indexOf(point), 1)
     Ay.set(i, labels.indexOf(offset), -1)
-    by.set(i, 0, y)
+    Ay.set(i, n, y)
   case (s"${point} is between ${a} and ${b}", i) if labels.contains(point) && labels.contains(a) && labels.contains(b) =>
     // -2 * point + 1*a + 1*b = 0
     Ax.set(i, labels.indexOf(point), -2)
@@ -80,20 +76,22 @@ rules.zipWithIndex.foreach {
 
 val j = labels.indexOf("X")
 
-/**
- * Bepaalt xj waarvoor Ax = b.
- * A is ondergedefinieerd maar AT is dan overgedefinieerd
- * Zoek y waarvoor AT y = ej, met least squares.
- * Dan is xj = ej.x = (AT y)T x = yTA x = yT b = y.b
- */
-def coordinate(A: DenseMatrix, b: Vector, j: Int) = {
-  val At = A.transpose()
-  val ej = Vector.fromArray((0 until A.columns()).map(i => if i == j then 1.0 else 0.0).toArray)
-  val y = new LeastSquaresSolver(At).solve(ej)
-  Math.round(y.innerProduct(b))
+/** Reduces [A | b] to RREF and returns the target coordinate. */
+def coordinate(augmented: DMatrixRMaj, j: Int): Long = {
+  val reduced = CommonOps_DDRM.rref(augmented, n, null)
+  val tolerance = 1e-8
+  var targetRow = 0
+  for (r <- 0 until augmented.numRows) {
+    var leadingColumn = 0
+    while (leadingColumn < n && math.abs(reduced.get(r, leadingColumn)) <= tolerance) {
+      leadingColumn += 1
+    }
+    if (leadingColumn == j) targetRow = r
+  }
+  Math.round(reduced.get(targetRow, n))
 }
 
 val part2 = (
-  coordinate(Ax, bx.getColumn(0), j),
-  coordinate(Ay, by.getColumn(0), j)
+  coordinate(Ax, j),
+  coordinate(Ay, j)
 )

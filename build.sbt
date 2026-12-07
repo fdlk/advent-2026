@@ -7,6 +7,6 @@ lazy val root = rootProject
       //You can add library dependencies here, for example,
       //"org.scalatest" %% "scalatest" % "3.2.19" % Test,
       //"org.scalameta" %% "munit" % "1.2.3" % Test
-      "org.la4j" % "la4j" % "0.6.0"
+      "org.ejml" % "ejml-all" % "0.46.0"
     )
   )
