@@ -2,7 +2,7 @@
 
 <!-- AOC TILES BEGIN -->
 <h1 align="center">
-  2026 - 14 ⭐ - SuperCollider
+  2026 - 15 ⭐ - SuperCollider
 </h1>
 <a href="src/main/scala/day01.sc">
   <img src=".aoc_tiles/tiles/2026/01.gif" width="203px">
@@ -24,5 +24,8 @@
 </a>
 <a href="src/main/scala/day07.sc">
   <img src=".aoc_tiles/tiles/2026/07.gif" width="203px">
+</a>
+<a href="src/main/scala/day08.sc">
+  <img src=".aoc_tiles/tiles/2026/08.gif" width="203px">
 </a>
 <!-- AOC TILES END --> 
