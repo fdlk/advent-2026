@@ -85,7 +85,7 @@ case class Recursive(map: List[String]) {
   val glyphs: Map[Point, Char] = xs.flatMap(x => ys.map(y => Point(x, y) -> map(y)(x))).toMap
   def isOnMap(p: Point) = xs.contains(p.x) && ys.contains(p.y)
 
-  def solve(from: Exit, to: Exit) = {
+  def solve(from: Exit, to: Exit, roomConnections: Map[Char, Map[Set[Exit], Int]]) = {
     val start = findExit(from)
     val goal = findExit(to).move(to)
     val grid = new Grid[(Exit, Point)] {
@@ -93,27 +93,26 @@ case class Recursive(map: List[String]) {
 
       def getNeighbours(state: (Exit, Point)): Iterable[(Exit, Point)] = state match {
         case (exit, point) => {
-          val mundaneRoom = mundaneRooms(glyphs(point))
-          val exits = mundaneRoom.connections.keySet.filter(_.contains(exit)).flatten.filterNot(_ == exit)
+          val connections = roomConnections(glyphs(point))
+          val exits = connections.keySet.filter(_.contains(exit)).flatten.filterNot(_ == exit)
           exits.map(point.move).filter(next => isOnMap(next._2) || next == goal)
         }
       }
 
       def moveCost(from: (Exit, Point), to: (Exit, Point)): Int = from match {
         case (exit, point) => {
-          val mundaneRoom = mundaneRooms(glyphs(point))
-          mundaneRoom.connections(Set(from._1, opposite(to._1))) + 1
+          roomConnections(glyphs(point))(Set(from._1, opposite(to._1))) + 1
         }
       }
     }
-    aStarSearch((from, start), grid, _ == goal)
+    aStarSearch((from, start), grid, _ == goal).map(_._1)
   }
 
-  def connections = (for(
+  def connections(roomConnections: Map[Char, Map[Set[Exit], Int]]) = (for(
     from <- Exit.values;
     to <- Exit.values;
     if from != to
-  )    yield (Set(from, to), solve(from, to)))
+  )    yield (Set(from, to), solve(from, to, roomConnections)))
     .filter(_._2.isDefined).toMap.view.mapValues(_.get).toMap
 }
 
@@ -125,5 +124,7 @@ def parseRecursive(lines: List[String]): (Char, Recursive) = {
 }
 
 val recursives = input.grouped(5 + 2 * n).map(parseRecursive).toMap
-val tee = recursives('T')
-tee.connections
+val recursiveConnections = (1 to 8).foldLeft(mundaneConnections) { (roomConnections, _) =>
+  recursives.view.mapValues(_.connections(roomConnections)).toMap
+}
+recursiveConnections('T')
