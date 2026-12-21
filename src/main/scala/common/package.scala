@@ -92,22 +92,34 @@ package object common {
     def moveCost(from: T, to: T): Int
   }
 
-  def aStarSearch[T](start: T, grid: Grid[T], isFinished: T => Boolean): Option[(Int, Map[T, Int])] = {
+  case class AStarResult[T](cost: Int, visitedCosts: Map[T, Int], path: List[T])
+
+  def aStarSearch[T](start: T, grid: Grid[T], isFinished: T => Boolean): Option[(Int, Map[T, Int])] =
+    aStarSearchWithPath(start, grid, isFinished).map(result => (result.cost, result.visitedCosts))
+
+  def aStarSearchWithPath[T](start: T, grid: Grid[T], isFinished: T => Boolean): Option[AStarResult[T]] = {
     case class NodeInfo(node: T, costFromStart: Int, estimatedTotalCost: Int) extends Comparable[NodeInfo] {
       override def compareTo(o: NodeInfo): Int = estimatedTotalCost.compareTo(o.estimatedTotalCost)
     }
     val cost: mutable.Map[T, Int] = mutable.Map()
+    val cameFrom: mutable.Map[T, T] = mutable.Map()
     val open: java.util.PriorityQueue[NodeInfo] = new java.util.PriorityQueue()
     open.add(NodeInfo(start, 0, grid.heuristicDistanceToFinish(start)))
 
+    @tailrec
+    def buildPath(node: T, path: List[T]): List[T] =
+      cameFrom.get(node) match {
+        case Some(previous) => buildPath(previous, previous :: path)
+        case None => path
+      }
 
     @tailrec
-    def loop(closed: Set[T]): Option[(Int, Map[T, Int])] = {
+    def loop(closed: Set[T]): Option[AStarResult[T]] = {
       if (open.isEmpty) return None
-      val NodeInfo(current, currentCostFromStart, estimatedTotalCost) = open.poll()
+      val NodeInfo(current, currentCostFromStart, _) = open.poll()
       cost.put(current, currentCostFromStart)
       if (isFinished(current)) {
-        return Some((estimatedTotalCost, cost.toMap))
+        return Some(AStarResult(currentCostFromStart, cost.toMap, buildPath(current, List(current))))
       }
       grid.getNeighbours(current)
         .filterNot(closed.contains)
@@ -116,6 +128,7 @@ package object common {
             val neighborCostFromStart = currentCostFromStart + grid.moveCost(current, neighbor)
             if (!open.exists(nodeInfo => nodeInfo.node == neighbor && nodeInfo.costFromStart <= neighborCostFromStart)) {
               open.removeIf(_.node == neighbor)
+              cameFrom.put(neighbor, current)
               open.offer(NodeInfo(neighbor, neighborCostFromStart, neighborCostFromStart + grid.heuristicDistanceToFinish(neighbor)))
             }
           }
