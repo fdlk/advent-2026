@@ -1,4 +1,4 @@
-import common.{Grid, aStarSearch, loadPackets}
+import common.{Grid, aStarSearch, aStarSearchWithPath, loadPackets}
 val input = loadPackets(List("day12.txt"))
 
 //val n = 19
@@ -85,30 +85,28 @@ case class Recursive(map: List[String]) {
   val glyphs: Map[Point, Char] = xs.flatMap(x => ys.map(y => Point(x, y) -> map(y)(x))).toMap
   def isOnMap(p: Point) = xs.contains(p.x) && ys.contains(p.y)
 
-  val grid = new Grid[(Exit, Point)] {
-    def heuristicDistanceToFinish(from: (Exit, Point)): Int = 0
-//      from._2.distanceTo(goal) * n
-
-    def getNeighbours(state: (Exit, Point)): Iterable[(Exit, Point)] = state match {
-      case (exit, point) => {
-        val mundaneRoom = mundaneRooms(glyphs(point))
-        val exits = mundaneRoom.connections.keySet.filter(_.contains(exit)).flatten.filterNot(_ == exit)
-        exits.map(point.move).filter(next => isOnMap(next._2))
-      }
-    }
-
-    def moveCost(from: (Exit, Point), to: (Exit, Point)): Int = from match {
-      case (exit, point) => {
-        val mundaneRoom = mundaneRooms(glyphs(point))
-        mundaneRoom.connections(Set(from._1, opposite(to._1))) + 1
-      }
-    }
-  }
-
   def solve(from: Exit, to: Exit) = {
     val start = findExit(from)
-    val goal = findExit(to)
-    aStarSearch((from, start), grid, _._2 == goal)
+    val goal = findExit(to).move(to)
+    val grid = new Grid[(Exit, Point)] {
+      def heuristicDistanceToFinish(from: (Exit, Point)): Int = from._2.distanceTo(goal._2) * n
+
+      def getNeighbours(state: (Exit, Point)): Iterable[(Exit, Point)] = state match {
+        case (exit, point) => {
+          val mundaneRoom = mundaneRooms(glyphs(point))
+          val exits = mundaneRoom.connections.keySet.filter(_.contains(exit)).flatten.filterNot(_ == exit)
+          exits.map(point.move).filter(next => isOnMap(next._2) || next == goal)
+        }
+      }
+
+      def moveCost(from: (Exit, Point), to: (Exit, Point)): Int = from match {
+        case (exit, point) => {
+          val mundaneRoom = mundaneRooms(glyphs(point))
+          mundaneRoom.connections(Set(from._1, opposite(to._1))) + 1
+        }
+      }
+    }
+    aStarSearch((from, start), grid, _ == goal)
   }
 
   def connections = (for(
@@ -129,15 +127,3 @@ def parseRecursive(lines: List[String]): (Char, Recursive) = {
 val recursives = input.grouped(5 + 2 * n).map(parseRecursive).toMap
 val tee = recursives('T')
 tee.connections
-
-val from = (Exit.Left, findExit(Exit.Left))
-val tos = tee.grid.getNeighbours(from)
-tee.grid.moveCost(from, tos.last)
-
-val next = tos.last
-val bar = tee.grid.getNeighbours(next)
-tee.grid.moveCost(next, bar.last)
-
-val next2 = bar.last
-val bar2 = tee.grid.getNeighbours(next2)
-tee.grid.moveCost(next2, bar2.last)
