@@ -85,23 +85,23 @@ package object common {
   }
 
   trait Grid[T] {
-    def heuristicDistanceToFinish(from: T): Int
+    def heuristicDistanceToFinish(from: T): Long
 
     def getNeighbours(state: T): Iterable[T]
 
-    def moveCost(from: T, to: T): Int
+    def moveCost(from: T, to: T): Long
   }
 
-  case class AStarResult[T](cost: Int, visitedCosts: Map[T, Int], path: List[T])
+  case class AStarResult[T](cost: Long, visitedCosts: Map[T, Long], path: List[T])
 
-  def aStarSearch[T](start: T, grid: Grid[T], isFinished: T => Boolean): Option[(Int, Map[T, Int])] =
+  def aStarSearch[T](start: T, grid: Grid[T], isFinished: T => Boolean): Option[(Long, Map[T, Long])] =
     aStarSearchWithPath(start, grid, isFinished).map(result => (result.cost, result.visitedCosts))
 
   def aStarSearchWithPath[T](start: T, grid: Grid[T], isFinished: T => Boolean): Option[AStarResult[T]] = {
-    case class NodeInfo(node: T, costFromStart: Int, estimatedTotalCost: Int) extends Comparable[NodeInfo] {
+    case class NodeInfo(node: T, costFromStart: Long, estimatedTotalCost: Long) extends Comparable[NodeInfo] {
       override def compareTo(o: NodeInfo): Int = estimatedTotalCost.compareTo(o.estimatedTotalCost)
     }
-    val cost: mutable.Map[T, Int] = mutable.Map()
+    val cost: mutable.Map[T, Long] = mutable.Map()
     val cameFrom: mutable.Map[T, T] = mutable.Map()
     val open: java.util.PriorityQueue[NodeInfo] = new java.util.PriorityQueue()
     open.add(NodeInfo(start, 0, grid.heuristicDistanceToFinish(start)))

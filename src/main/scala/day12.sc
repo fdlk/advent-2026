@@ -1,8 +1,8 @@
 import common.{Grid, aStarSearch, aStarSearchWithPath, loadPackets}
 val input = loadPackets(List("day12.txt"))
 
-//val n = 19
-val n = 5
+val n = 19
+//val n = 5
 val xs = 0 until n
 val ys = 0 until n
 
@@ -47,18 +47,18 @@ case class Mundane(map: List[String]) {
   val glyphs: Map[Point, Char] = xs.flatMap(x => ys.map(y => Point(x, y) -> map(y)(x))).toMap
 
 
-  def solve(from: Exit, to: Exit): Option[Int] = {
+  def solve(from: Exit, to: Exit): Option[Long] = {
     val start = findExit(from)
     val goal = findExit(to)
     val grid = new Grid[Point] {
-      def heuristicDistanceToFinish(from: Point): Int = from.distanceTo(goal)
+      def heuristicDistanceToFinish(from: Point): Long = from.distanceTo(goal)
 
       def getNeighbours(state: Point): Iterable[Point] =
         Direction.values
           .flatMap(direction => Some(state.neighbor(direction)).filter(_.isOnMap))
           .filter(glyphs(_) != '#')
 
-      def moveCost(from: Point, to: Point): Int = 1
+      def moveCost(from: Point, to: Point): Long = 1
     }
     aStarSearch(start, grid, _ == goal).map(_._1)
   }
@@ -85,11 +85,11 @@ case class Recursive(map: List[String]) {
   val glyphs: Map[Point, Char] = xs.flatMap(x => ys.map(y => Point(x, y) -> map(y)(x))).toMap
   def isOnMap(p: Point) = xs.contains(p.x) && ys.contains(p.y)
 
-  def solve(from: Exit, to: Exit, roomConnections: Map[Char, Map[Set[Exit], Int]]) = {
+  def solve(from: Exit, to: Exit, roomConnections: Map[Char, Map[Set[Exit], Long]]) = {
     val start = findExit(from)
     val goal = findExit(to).move(to)
     val grid = new Grid[(Exit, Point)] {
-      def heuristicDistanceToFinish(from: (Exit, Point)): Int = from._2.distanceTo(goal._2) * n
+      def heuristicDistanceToFinish(from: (Exit, Point)): Long = from._2.distanceTo(goal._2) * n - 1
 
       def getNeighbours(state: (Exit, Point)): Iterable[(Exit, Point)] = state match {
         case (exit, point) => {
@@ -99,16 +99,17 @@ case class Recursive(map: List[String]) {
         }
       }
 
-      def moveCost(from: (Exit, Point), to: (Exit, Point)): Int = from match {
+      def moveCost(from: (Exit, Point), to: (Exit, Point)): Long = from match {
         case (exit, point) => {
-          roomConnections(glyphs(point))(Set(from._1, opposite(to._1))) + 1
+          val connectionCost = roomConnections(glyphs(point))(Set(exit, opposite(to._1)))
+          connectionCost + (if (to == goal) 0 else 1)
         }
       }
     }
     aStarSearch((from, start), grid, _ == goal).map(_._1)
   }
 
-  def connections(roomConnections: Map[Char, Map[Set[Exit], Int]]) = (for(
+  def connections(roomConnections: Map[Char, Map[Set[Exit], Long]]) = (for(
     from <- Exit.values;
     to <- Exit.values;
     if from != to
@@ -124,7 +125,8 @@ def parseRecursive(lines: List[String]): (Char, Recursive) = {
 }
 
 val recursives = input.grouped(5 + 2 * n).map(parseRecursive).toMap
-val recursiveConnections = (1 to 8).foldLeft(mundaneConnections) { (roomConnections, _) =>
+val recursiveConnections = (1 to 9).foldLeft(mundaneConnections) { (roomConnections, _) =>
   recursives.view.mapValues(_.connections(roomConnections)).toMap
 }
-recursiveConnections('T')
+
+val part1 = recursiveConnections('T')(Set(Exit.Left, Exit.Right))
