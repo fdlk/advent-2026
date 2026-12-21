@@ -1,5 +1,7 @@
 import common.loadPackets
 
+import scala.annotation.tailrec
+
 val input = loadPackets(List("day09.txt"))
 val ys = input.indices
 val xs = input.head.indices
@@ -46,14 +48,63 @@ val basePrintTime = Map(
   'J' -> 13
 )
 
-case class Mainboard(glyphs: Map[Point, Char]) {
-  override def toString: String = ("" +: ys.map(y => xs.map(x => glyphs(Point(x, y))).mkString)).mkString("\n")
+val prettyGlyph = Map(
+  '|' -> '│',
+  '-' -> '─',
+  'F' -> '┌',
+  '7' -> '┐',
+  'L' -> '└',
+  'J' -> '┘',
+  '#' -> '▉',
+  '.' -> '.'
+)
+
+type Strand = Set[(Point, Direction)]
+
+case class Mainboard(glyphs: Map[Point, Char], strands: Vector[Strand]) {
+  override def toString: String = ("" +: ys.map(y => xs.map(x => prettyGlyph(glyphs(Point(x, y)))).mkString)).mkString("\n")
+  private lazy val damagedCount = glyphs.values.count(_ == '.')
+  def determineStrands: Mainboard = {
+    val known = points.filter(point => glyphs(point) != '.' && glyphs(point) != '#')
+
+    @tailrec
+    def followStrand(
+        open: List[Point],
+        seen: Set[Point],
+        openEnds: Set[(Point, Direction)]
+    ): (Set[Point], Set[(Point, Direction)]) = open match {
+      case Nil => (seen, openEnds)
+      case point :: rest if seen(point) => followStrand(rest, seen, openEnds)
+      case point :: rest =>
+        val (connectedNeighbors, newOpenEnds) = connects(glyphs(point)).foldLeft((List.empty[Point], Set.empty[(Point, Direction)])) {
+          case ((neighbors, ends), direction) =>
+            val neighbor = point.neighbor(direction)
+            if known(neighbor) && connects(glyphs(neighbor))(opposite(direction)) then
+              (neighbor :: neighbors, ends)
+            else if neighbor.isOnMap && glyphs(neighbor) == '.' then
+              (neighbors, ends + (point -> direction))
+            else
+              (neighbors, ends)
+        }
+        followStrand(rest ::: connectedNeighbors, seen + point, openEnds ++ newOpenEnds)
+    }
+
+    @tailrec
+    def collect(remaining: Set[Point], result: Vector[Strand]): Vector[Strand] =
+      if remaining.isEmpty then result
+      else {
+        val (component, openEnds) = followStrand(List(remaining.head), Set.empty, Set.empty)
+        collect(remaining -- component, result :+ openEnds)
+      }
+
+    copy(strands = collect(known, Vector.empty))
+  }
   def isBlocked(point: Point, direction: Direction): Option[Boolean] = {
     val neighbor = point.neighbor(direction)
     if !neighbor.isOnMap
     then Some(true)
     else glyphs(neighbor) match {
-      case '.' => None
+      case '.' => Some(closesPrematureLoopBetween(point, neighbor))
       case g => Some(!connects(g)(opposite(direction)))
     }
   }
@@ -67,27 +118,37 @@ case class Mainboard(glyphs: Map[Point, Char]) {
       case g => Some(connects(g)(opposite(direction)))
     }
   }
-  def determineGlyph(p: Point): Option[(Point, Char)] =
-    if glyphs(p) != '.'
+
+  private def attachedStrands(point: Point): Set[Int] = Direction.values.iterator.flatMap { direction =>
+    val neighbor = point.neighbor(direction)
+    strands.indices.filter { index =>
+      strands(index)((neighbor, opposite(direction)))
+    }
+  }.toSet
+
+  private def closesPrematureLoopBetween(first: Point, second: Point): Boolean =
+    attachedStrands(first).exists(attachedStrands(second)) && damagedCount > 2
+
+  def determineGlyph(point: Point): Option[(Point, Char)] =
+    if glyphs(point) != '.'
     then None
     else
-      val blocked = Direction.values.filter(d => isBlocked(p, d).getOrElse(false)).toSet
-      val connected = Direction.values.filter(d => mustConnect(p, d).getOrElse(false)).toSet
-      val unblocked = Direction.values.filterNot(blocked).toSet
-      val mustconnected = Direction.values.filter(connected).toSet
-      if unblocked.size == 2 then
-        connects.find(p => p._2 == unblocked).map(p -> _._1)
-      else if mustconnected.size == 2 then
-        connects.find(p => p._2 == mustconnected).map(p -> _._1)
+      val blocked = Direction.values.filter(direction => isBlocked(point, direction).getOrElse(false)).toSet
+      val connected = Direction.values.filter(direction => mustConnect(point, direction).getOrElse(false)).toSet
+      val available = Direction.values.filterNot(blocked).toSet
+      if available.size == 2 then
+        connects.find(_._2 == available).map { case (glyph, _) => point -> glyph }
+      else if connected.size == 2 then
+        connects.find(_._2 == connected).map { case (glyph, _) => point -> glyph }
       else None
 
-  def next = copy(glyphs = glyphs ++ points.flatMap(determineGlyph).toMap)
+  def next = copy(glyphs = glyphs ++ points.flatMap(determineGlyph).toMap).determineStrands
   def totalPrintTime = glyphs.map {
     case (p, g) => basePrintTime.getOrElse(g, 0) * p.positionFactor.toLong
   }.sum
 }
 
-val initial = Mainboard(points.map(point => point -> input(point.y)(point.x)).toMap)
+val initial = Mainboard(points.map(point => point -> input(point.y)(point.x)).toMap, null).determineStrands
 val Some(List(deduced)) = LazyList.iterate(initial)(_.next).sliding(2).map(_.toList.distinct).find(_.size == 1)
 
 deduced.totalPrintTime
